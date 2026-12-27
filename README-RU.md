@@ -14,71 +14,6 @@ Doctrine-ассоциации. Это уменьшает связанность 
 composer require kenny1911/doctrine-fk
 ```
 
-## Регистрация
-
-Подписчик слушает событие Doctrine ORM `postGenerateSchema` и добавляет внешние ключи в сгенерированную схему.
-
-### Symfony
-
-Зарегистрируйте подписчик как сервис-подписчик событий Doctrine.
-
-PHP:
-
-```php
-<?php
-
-// config/services.php
-
-declare(strict_types=1);
-
-use Kenny1911\DoctrineFk\DoctrineFkSubscriber;
-use Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader;
-use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
-
-use function Symfony\Component\DependencyInjection\Loader\Configurator\inline_service;
-use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
-
-return static function (ContainerConfigurator $container): void {
-    $services = $container->services();
-
-    $services->set(DoctrineFkSubscriber::class)
-        ->args([
-            inline_service(AttributeMetadataLoader::class)
-                ->args([service('doctrine')]),
-        ])
-        ->tag('doctrine.event_subscriber');
-};
-```
-
-YAML:
-
-```yaml
-# config/services.yaml
-services:
-    Kenny1911\DoctrineFk\DoctrineFkSubscriber:
-        arguments:
-            $metadataLoader: !service
-                class: Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader
-                arguments:
-                    $doctrine: '@doctrine'
-        tags:
-            - doctrine.event_subscriber
-```
-
-### Вручную
-
-```php
-use Kenny1911\DoctrineFk\DoctrineFkSubscriber;
-use Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader;
-
-// $doctrine — экземпляр Doctrine\Persistence\ManagerRegistry.
-$em->getEventManager()->addEventSubscriber(
-    new DoctrineFkSubscriber(new AttributeMetadataLoader($doctrine)),
-);
-```
-
-Подписчик автоматически используется при каждом генерировании схемы Doctrine, включая команды schema tool и diff миграций.
-
 ## Использование
 
 Добавляйте атрибуты на классы и свойства сущностей. Локальные поля и колонки сущностей определяются через метаданные Doctrine ORM, включая маппинг полей на колонки и имена таблиц.
@@ -182,3 +117,99 @@ final class Article
 - `matchType` — enum `MatchType`: `Full`, `Partial`, `Simple`.
 
 Целевые таблицы, колонки и сущности должны существовать в сгенерированной схеме. Валидация и генерация имён внешних ключей делегируются Doctrine DBAL.
+
+## Регистрация
+
+Подписчик слушает событие Doctrine ORM `postGenerateSchema` и добавляет внешние ключи в сгенерированную схему.
+
+### Symfony
+
+Зарегистрируйте подписчик как сервис-подписчик событий Doctrine.
+
+PHP:
+
+```php
+<?php
+
+// config/services.php
+
+declare(strict_types=1);
+
+use Kenny1911\DoctrineFk\DoctrineFkSubscriber;
+use Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader;
+use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
+
+use function Symfony\Component\DependencyInjection\Loader\Configurator\inline_service;
+use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
+
+return static function (ContainerConfigurator $container): void {
+    $services = $container->services();
+
+    $services->set(DoctrineFkSubscriber::class)
+        ->args([
+            inline_service(AttributeMetadataLoader::class)
+                ->args([service('doctrine')]),
+        ])
+        ->tag('doctrine.event_subscriber');
+};
+```
+
+YAML:
+
+```yaml
+# config/services.yaml
+services:
+    Kenny1911\DoctrineFk\DoctrineFkSubscriber:
+        arguments:
+            $metadataLoader: !service
+                class: Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader
+                arguments:
+                    $doctrine: '@doctrine'
+        tags:
+            - doctrine.event_subscriber
+```
+
+### Вручную
+
+```php
+use Kenny1911\DoctrineFk\DoctrineFkSubscriber;
+use Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader;
+
+// $doctrine — экземпляр Doctrine\Persistence\ManagerRegistry.
+$em->getEventManager()->addEventSubscriber(
+    new DoctrineFkSubscriber(new AttributeMetadataLoader($doctrine)),
+);
+```
+
+Подписчик автоматически используется при каждом генерировании схемы Doctrine, включая команды schema tool и diff миграций.
+
+## AI-скиллы
+
+Пакет поставляет скиллы для агентов в директории `skills/`. Их можно подключить в проект с помощью Composer-плагина [`llm/skills`](https://github.com/roxblnfk/skills):
+
+```bash
+composer require --dev llm/skills
+composer skills:init
+composer skills:update
+```
+
+Если Composer спросит разрешение на плагин, подтвердите его или добавьте в `composer.json`:
+
+```json
+{
+    "config": {
+        "allow-plugins": {
+            "llm/skills": true
+        }
+    }
+}
+```
+
+`llm/skills` автоматически находит скиллы в директории `skills/` пакета и по умолчанию синхронизирует их в `.agents/skills/`. Пакет является прямой зависимостью, поэтому считается доверенным автоматически. Чтобы синхронизировать только скиллы этого пакета:
+
+```bash
+composer skills:update kenny1911/doctrine-fk
+```
+
+После настройки скиллы синхронизируются автоматически при `composer install` / `composer update`.
+

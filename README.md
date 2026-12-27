@@ -12,71 +12,6 @@ The package is intended for cases where an entity needs a reference to another e
 composer require kenny1911/doctrine-fk
 ```
 
-## Registration
-
-The subscriber listens to the `postGenerateSchema` Doctrine ORM event and adds foreign keys to the generated schema.
-
-### Symfony
-
-Register the subscriber as a Doctrine event subscriber service.
-
-PHP:
-
-```php
-<?php
-
-// config/services.php
-
-declare(strict_types=1);
-
-use Kenny1911\DoctrineFk\DoctrineFkSubscriber;
-use Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader;
-use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
-
-use function Symfony\Component\DependencyInjection\Loader\Configurator\inline_service;
-use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
-
-return static function (ContainerConfigurator $container): void {
-    $services = $container->services();
-
-    $services->set(DoctrineFkSubscriber::class)
-        ->args([
-            inline_service(AttributeMetadataLoader::class)
-                ->args([service('doctrine')]),
-        ])
-        ->tag('doctrine.event_subscriber');
-};
-```
-
-YAML:
-
-```yaml
-# config/services.yaml
-services:
-    Kenny1911\DoctrineFk\DoctrineFkSubscriber:
-        arguments:
-            $metadataLoader: !service
-                class: Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader
-                arguments:
-                    $doctrine: '@doctrine'
-        tags:
-            - doctrine.event_subscriber
-```
-
-### Manual
-
-```php
-use Kenny1911\DoctrineFk\DoctrineFkSubscriber;
-use Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader;
-
-// $doctrine is an instance of Doctrine\Persistence\ManagerRegistry.
-$em->getEventManager()->addEventSubscriber(
-    new DoctrineFkSubscriber(new AttributeMetadataLoader($doctrine)),
-);
-```
-
-The subscriber is used automatically whenever Doctrine generates a schema, including schema tool commands and migration diffs.
-
 ## Usage
 
 Add the attributes to entity classes and properties. Local entity fields and columns are resolved through Doctrine ORM metadata, including field-to-column mappings and table names.
@@ -180,3 +115,98 @@ All attributes support the same foreign key options:
 - `matchType` — `MatchType` enum: `Full`, `Partial`, `Simple`.
 
 Target tables, columns, and entities must exist in the generated schema. Validation and foreign key name generation are delegated to Doctrine DBAL.
+
+## Registration
+
+The subscriber listens to the `postGenerateSchema` Doctrine ORM event and adds foreign keys to the generated schema.
+
+### Symfony
+
+Register the subscriber as a Doctrine event subscriber service.
+
+PHP:
+
+```php
+<?php
+
+// config/services.php
+
+declare(strict_types=1);
+
+use Kenny1911\DoctrineFk\DoctrineFkSubscriber;
+use Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader;
+use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
+
+use function Symfony\Component\DependencyInjection\Loader\Configurator\inline_service;
+use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
+
+return static function (ContainerConfigurator $container): void {
+    $services = $container->services();
+
+    $services->set(DoctrineFkSubscriber::class)
+        ->args([
+            inline_service(AttributeMetadataLoader::class)
+                ->args([service('doctrine')]),
+        ])
+        ->tag('doctrine.event_subscriber');
+};
+```
+
+YAML:
+
+```yaml
+# config/services.yaml
+services:
+    Kenny1911\DoctrineFk\DoctrineFkSubscriber:
+        arguments:
+            $metadataLoader: !service
+                class: Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader
+                arguments:
+                    $doctrine: '@doctrine'
+        tags:
+            - doctrine.event_subscriber
+```
+
+### Manual
+
+```php
+use Kenny1911\DoctrineFk\DoctrineFkSubscriber;
+use Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader;
+
+// $doctrine is an instance of Doctrine\Persistence\ManagerRegistry.
+$em->getEventManager()->addEventSubscriber(
+    new DoctrineFkSubscriber(new AttributeMetadataLoader($doctrine)),
+);
+```
+
+The subscriber is used automatically whenever Doctrine generates a schema, including schema tool commands and migration diffs.
+
+## AI Skills
+
+The package ships agent skills in the `skills/` directory. They can be installed into a project with the [`llm/skills`](https://github.com/roxblnfk/skills) Composer plugin:
+
+```bash
+composer require --dev llm/skills
+composer skills:init
+composer skills:update
+```
+
+If Composer asks to allow the plugin, confirm it, or add it to `composer.json`:
+
+```json
+{
+    "config": {
+        "allow-plugins": {
+            "llm/skills": true
+        }
+    }
+}
+```
+
+`llm/skills` auto-discovers skills from the package's `skills/` directory and syncs them into `.agents/skills/` by default. The package is a direct dependency, so it is trusted automatically. To sync only this package's skills:
+
+```bash
+composer skills:update kenny1911/doctrine-fk
+```
+
+After configuration, skills are synced automatically on `composer install` / `composer update`.
