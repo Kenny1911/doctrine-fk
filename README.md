@@ -1,6 +1,10 @@
 # Doctrine FK
 
+**English** | [Русский](README-RU.md)
+
 Doctrine ORM extension for defining foreign key constraints in the database schema without entity associations.
+
+The package is intended for cases where an entity needs a reference to another entity or table at the database level, but without a Doctrine association. This reduces coupling in the application code: entities remain independent and do not need to know about each other's object graph, while database integrity is still enforced by real foreign key constraints.
 
 ## Installation
 
@@ -14,21 +18,47 @@ The subscriber listens to the `postGenerateSchema` Doctrine ORM event and adds f
 
 ### Symfony
 
-Register the subscriber as a Doctrine event subscriber service:
+Register the subscriber as a Doctrine event subscriber service.
+
+PHP:
+
+```php
+<?php
+
+// config/services.php
+
+declare(strict_types=1);
+
+use Kenny1911\DoctrineFk\DoctrineFkSubscriber;
+use Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader;
+use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
+
+use function Symfony\Component\DependencyInjection\Loader\Configurator\inline_service;
+use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
+
+return static function (ContainerConfigurator $container): void {
+    $services = $container->services();
+
+    $services->set(DoctrineFkSubscriber::class)
+        ->args([
+            inline_service(AttributeMetadataLoader::class)
+                ->args([service('doctrine')]),
+        ])
+        ->tag('doctrine.event_subscriber');
+};
+```
+
+YAML:
 
 ```yaml
 # config/services.yaml
 services:
-    Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader:
-        arguments:
-            $em: '@doctrine.orm.entity_manager'
-
-    Kenny1911\DoctrineFk\MetadataLoader:
-        alias: Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader
-
     Kenny1911\DoctrineFk\DoctrineFkSubscriber:
         arguments:
-            $metadataLoader: '@Kenny1911\DoctrineFk\MetadataLoader'
+            $metadataLoader: !service
+                class: Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader
+                arguments:
+                    $doctrine: '@doctrine'
         tags:
             - doctrine.event_subscriber
 ```
@@ -39,8 +69,9 @@ services:
 use Kenny1911\DoctrineFk\DoctrineFkSubscriber;
 use Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader;
 
+// $doctrine is an instance of Doctrine\Persistence\ManagerRegistry.
 $em->getEventManager()->addEventSubscriber(
-    new DoctrineFkSubscriber(new AttributeMetadataLoader($em)),
+    new DoctrineFkSubscriber(new AttributeMetadataLoader($doctrine)),
 );
 ```
 
