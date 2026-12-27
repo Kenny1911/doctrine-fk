@@ -11,11 +11,11 @@ use Doctrine\DBAL\Schema\Table;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\ORMSetup;
 use Doctrine\ORM\Tools\SchemaTool;
-use Doctrine\Persistence\AbstractManagerRegistry;
-use Doctrine\Persistence\ManagerRegistry;
 use Kenny1911\DoctrineFk\DoctrineFkSubscriber;
 use Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader;
 use Kenny1911\DoctrineFk\Tests\Fixture\Cache\ArrayCache;
+use Kenny1911\DoctrineFk\Tests\Fixture\Registry\TestManagerRegistry;
+use ReflectionObject;
 use Testo\Assert;
 use Testo\Codecov\Covers;
 use Testo\Test;
@@ -36,10 +36,13 @@ final class DoctrineFkSubscriberTest
         Assert::same($foreignKey->getForeignTableName(), 'target_entity');
         Assert::same($foreignKey->getLocalColumns(), ['target_id']);
         Assert::same($foreignKey->getForeignColumns(), ['id']);
-        Assert::same($foreignKey->getOnDeleteAction()->value, 'CASCADE');
-        Assert::same($foreignKey->getOnUpdateAction()->value, 'RESTRICT');
-        Assert::same($foreignKey->getMatchType()->value, 'FULL');
-        Assert::same($foreignKey->getDeferrability()->value, 'INITIALLY DEFERRED');
+        Assert::same($foreignKey->getOptions(), [
+            'onDelete' => 'CASCADE',
+            'onUpdate' => 'RESTRICT',
+            'match' => 'FULL',
+            'deferrable' => true,
+            'deferred' => true,
+        ]);
     }
 
     public function addsTableForeignKeyFromEnum(): void
@@ -49,7 +52,9 @@ final class DoctrineFkSubscriberTest
 
         Assert::same($foreignKey->getForeignTableName(), 'external_table');
         Assert::same($foreignKey->getForeignColumns(), ['id']);
-        Assert::same($foreignKey->getOnDeleteAction()->value, 'SET NULL');
+        Assert::same($foreignKey->getOptions(), [
+            'onDelete' => 'SET NULL',
+        ]);
     }
 
     public function addsCompositeEntityForeignKey(): void
@@ -59,10 +64,10 @@ final class DoctrineFkSubscriberTest
 
         Assert::same($foreignKey->getForeignTableName(), 'target_entity');
         Assert::same($foreignKey->getForeignColumns(), ['id', 'code_value']);
-        Assert::same($foreignKey->getOnDeleteAction()->value, 'SET NULL');
-        Assert::same($foreignKey->getOnUpdateAction()->value, 'NO ACTION');
-        Assert::same($foreignKey->getMatchType()->value, 'SIMPLE');
-        Assert::same($foreignKey->getDeferrability()->value, 'NOT DEFERRABLE');
+        Assert::same($foreignKey->getOptions(), [
+            'onDelete' => 'SET NULL',
+            'onUpdate' => 'NO ACTION',
+        ]);
         Assert::true('' !== $foreignKey->getName());
     }
 
@@ -74,17 +79,24 @@ final class DoctrineFkSubscriberTest
         Assert::same($foreignKey->getForeignTableName(), 'external_table');
         Assert::same($foreignKey->getLocalColumns(), ['composite_table_id', 'composite_table_code']);
         Assert::same($foreignKey->getForeignColumns(), ['id', 'code']);
-        Assert::same($foreignKey->getOnDeleteAction()->value, 'RESTRICT');
+        Assert::same($foreignKey->getOptions(), [
+            'onDelete' => 'RESTRICT',
+        ]);
     }
 
     private function createSchema(): Schema
     {
-        $config = ORMSetup::createAttributeMetadataConfig(
+        $config = ORMSetup::createAttributeMetadataConfiguration(
             [__DIR__ . '/Fixture/Entity'],
             true,
             cache: new ArrayCache(),
         );
-        $config->enableNativeLazyObjects(true);
+
+        $reflection = new ReflectionObject($config);
+
+        if ($reflection->hasMethod('enableNativeLazyObjects')) {
+            $reflection->getMethod('enableNativeLazyObjects')->invoke($config, PHP_VERSION_ID >= 80400);
+        }
 
         $connection = DriverManager::getConnection([
             'driver' => 'pdo_sqlite',
@@ -93,42 +105,12 @@ final class DoctrineFkSubscriberTest
 
         $em = new EntityManager($connection, $config);
         $em->getEventManager()->addEventSubscriber(
-            new DoctrineFkSubscriber(new AttributeMetadataLoader($this->createDoctrine($em))),
+            new DoctrineFkSubscriber(new AttributeMetadataLoader(new TestManagerRegistry($em))),
         );
 
         return (new SchemaTool($em))->getSchemaFromMetadata(
             $em->getMetadataFactory()->getAllMetadata(),
         );
-    }
-
-    private function createDoctrine(EntityManager $em): ManagerRegistry
-    {
-        return new class ($em) extends AbstractManagerRegistry {
-            public function __construct(
-                private readonly EntityManager $em,
-            ) {
-                parent::__construct(
-                    name: 'doctrine',
-                    connections: ['default' => 'default_connection'],
-                    managers: ['default' => 'default_manager'],
-                    defaultConnection: 'default',
-                    defaultManager: 'default',
-                );
-            }
-
-            #[\Override]
-            protected function getService(string $name): object
-            {
-                return match ($name) {
-                    'default_connection' => $this->em->getConnection(),
-                    'default_manager' => $this->em,
-                    default => throw new \RuntimeException("Service '{$name}' not exists."),
-                };
-            }
-
-            #[\Override]
-            protected function resetService(string $name): void {}
-        };
     }
 
     /**

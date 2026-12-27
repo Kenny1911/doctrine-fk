@@ -4,13 +4,9 @@ declare(strict_types=1);
 
 namespace Kenny1911\DoctrineFk\Tests\MetadataLoader;
 
-use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
-use Doctrine\ORM\Configuration;
 use Doctrine\ORM\EntityManager;
-use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\ORMSetup;
-use Doctrine\Persistence\AbstractManagerRegistry;
 use Doctrine\Persistence\ManagerRegistry;
 use Kenny1911\DoctrineFk\Mapping\CompositeTableForeignKey;
 use Kenny1911\DoctrineFk\Mapping\Deferrability;
@@ -21,6 +17,8 @@ use Kenny1911\DoctrineFk\Tests\Fixture\Cache\ArrayCache;
 use Kenny1911\DoctrineFk\Tests\Fixture\Entity\SourceEntity;
 use Kenny1911\DoctrineFk\Tests\Fixture\Entity\TargetEntity;
 use Kenny1911\DoctrineFk\Tests\Fixture\Enum\ExternalTableName;
+use Kenny1911\DoctrineFk\Tests\Fixture\Registry\TestManagerRegistry;
+use ReflectionObject;
 use Testo\Assert;
 use Testo\Codecov\Covers;
 use Testo\Test;
@@ -108,58 +106,29 @@ final class AttributeMetadataLoaderTest
 
     private function createDoctrine(): ManagerRegistry
     {
-        return new class extends AbstractManagerRegistry {
-            private readonly Configuration $config;
-            private ?Connection $connection = null;
-            private ?EntityManagerInterface $em = null;
+        return new TestManagerRegistry($this->createEntityManager());
+    }
 
-            public function __construct()
-            {
-                parent::__construct('doctrine', ['default' => 'default_connection'], ['default' => 'default_manager'], 'default', 'default');
-                $this->config = ORMSetup::createAttributeMetadataConfig(
-                    [__DIR__ . '/../Fixture/Entity'],
-                    true,
-                    cache: new ArrayCache(),
-                );
-                $this->config->enableNativeLazyObjects(PHP_VERSION_ID >= 80400);
-            }
+    private function createEntityManager(): EntityManager
+    {
+        $config = ORMSetup::createAttributeMetadataConfiguration(
+            [__DIR__ . '/../Fixture/Entity'],
+            true,
+            cache: new ArrayCache(),
+        );
 
-            #[\Override]
-            protected function getService(string $name): object
-            {
-                if ('default_connection' === $name) {
-                    return $this->connection ??= $this->createConnection();
-                }
+        $reflection = new ReflectionObject($config);
 
-                if ('default_manager' === $name) {
-                    return $this->em ??= $this->createEntityManager();
-                }
+        if ($reflection->hasMethod('enableNativeLazyObjects')) {
+            $reflection->getMethod('enableNativeLazyObjects')->invoke($config, PHP_VERSION_ID >= 80400);
+        }
 
-                throw new \RuntimeException("Service '{$name}' not exists.");
-            }
+        $connection = DriverManager::getConnection([
+            'driver' => 'pdo_sqlite',
+            'memory' => true,
+        ], $config);
 
-            protected function resetService(string $name): void
-            {
-                match ($name) {
-                    'default_connection' => $this->connection = null,
-                    'default_manager' => $this->em = null,
-                    default => null,
-                };
-            }
-
-            private function createConnection(): Connection
-            {
-                return DriverManager::getConnection([
-                    'driver' => 'pdo_sqlite',
-                    'memory' => true,
-                ], $this->config);
-            }
-
-            private function createEntityManager(): EntityManagerInterface
-            {
-                return new EntityManager($this->connection ??= $this->createConnection(), $this->config);
-            }
-        };
+        return new EntityManager($connection, $config);
     }
 
     /**
