@@ -6,18 +6,20 @@ namespace Kenny1911\DoctrineFk\MetadataLoader;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Mapping\ClassMetadata;
+use Doctrine\Persistence\ManagerRegistry;
 use Kenny1911\DoctrineFk\Mapping\CompositeEntityForeignKey;
 use Kenny1911\DoctrineFk\Mapping\CompositeTableForeignKey;
 use Kenny1911\DoctrineFk\Mapping\EntityForeignKey;
 use Kenny1911\DoctrineFk\Mapping\TableForeignKey;
 use Kenny1911\DoctrineFk\MetadataLoader;
 use ReflectionClass;
-use RuntimeException;
+
+use function sprintf;
 
 final readonly class AttributeMetadataLoader implements MetadataLoader
 {
     public function __construct(
-        private EntityManagerInterface $em,
+        private ManagerRegistry $doctrine,
     ) {}
 
     #[\Override]
@@ -48,20 +50,21 @@ final readonly class AttributeMetadataLoader implements MetadataLoader
     public function load(string $entityClass): array
     {
         $reflectionClass = new ReflectionClass($entityClass);
-        $metadata = $this->em->getClassMetadata($entityClass);
+        $em = $this->getEntityManager($entityClass);
+        $metadata = $em->getClassMetadata($entityClass);
         $result = [];
 
         foreach ($reflectionClass->getProperties() as $property) {
-            $localColumn = $this->getColumnName($property->getName(), $metadata);
+            $localColumn = $this->getColumnName($em, $property->getName(), $metadata);
 
             foreach ($property->getAttributes(EntityForeignKey::class) as $attribute) {
                 $foreignKey = $attribute->newInstance();
-                $foreignMetadata = $this->em->getClassMetadata($foreignKey->entity);
+                $foreignMetadata = $em->getClassMetadata($foreignKey->entity);
 
                 $result[] = new CompositeTableForeignKey(
-                    table: $this->getTableName($foreignMetadata),
+                    table: $this->getTableName($em, $foreignMetadata),
                     columns: [
-                        $localColumn => $this->getColumnName($foreignKey->field, $foreignMetadata),
+                        $localColumn => $this->getColumnName($em, $foreignKey->field, $foreignMetadata),
                     ],
                     onDelete: $foreignKey->onDelete,
                     onUpdate: $foreignKey->onUpdate,
@@ -88,18 +91,20 @@ final readonly class AttributeMetadataLoader implements MetadataLoader
 
         foreach ($reflectionClass->getAttributes(CompositeEntityForeignKey::class) as $attribute) {
             $foreignKey = $attribute->newInstance();
-            $foreignMetadata = $this->em->getClassMetadata($foreignKey->entity);
+            $foreignEm = $this->getEntityManager($foreignKey->entity);
+            $foreignMetadata = $foreignEm->getClassMetadata($foreignKey->entity);
             $columns = [];
 
             foreach ($foreignKey->fields as $localField => $foreignField) {
-                $columns[$this->getColumnName($localField, $metadata)] = $this->getColumnName(
+                $columns[$this->getColumnName($em, $localField, $metadata)] = $this->getColumnName(
+                    $foreignEm,
                     $foreignField,
                     $foreignMetadata,
                 );
             }
 
             $result[] = new CompositeTableForeignKey(
-                table: $this->getTableName($foreignMetadata),
+                table: $this->getTableName($foreignEm, $foreignMetadata),
                 columns: $columns,
                 onDelete: $foreignKey->onDelete,
                 onUpdate: $foreignKey->onUpdate,
@@ -117,20 +122,34 @@ final readonly class AttributeMetadataLoader implements MetadataLoader
     }
 
     /**
+     * @param class-string $entityClass
+     */
+    private function getEntityManager(string $entityClass): EntityManagerInterface
+    {
+        $em = $this->doctrine->getManagerForClass($entityClass);
+
+        if (!$em instanceof EntityManagerInterface) {
+            throw new \RuntimeException(sprintf('Entity manager for entity "%s" not found.', $entityClass));
+        }
+
+        return $em;
+    }
+
+    /**
      * @param ClassMetadata<object> $metadata
      *
      * @return non-empty-string
      */
-    private function getColumnName(string $fieldName, ClassMetadata $metadata): string
+    private function getColumnName(EntityManagerInterface $em, string $fieldName, ClassMetadata $metadata): string
     {
-        $columnName = $this->em->getConfiguration()->getQuoteStrategy()->getColumnName(
+        $columnName = $em->getConfiguration()->getQuoteStrategy()->getColumnName(
             $fieldName,
             $metadata,
-            $this->em->getConnection()->getDatabasePlatform(),
+            $em->getConnection()->getDatabasePlatform(),
         );
 
         if ('' === $columnName) {
-            throw new RuntimeException('Column name cannot be empty.');
+            throw new \RuntimeException('Column name cannot be empty.');
         }
 
         return $columnName;
@@ -141,15 +160,15 @@ final readonly class AttributeMetadataLoader implements MetadataLoader
      *
      * @return non-empty-string
      */
-    private function getTableName(ClassMetadata $metadata): string
+    private function getTableName(EntityManagerInterface $em, ClassMetadata $metadata): string
     {
-        $tableName = $this->em->getConfiguration()->getQuoteStrategy()->getTableName(
+        $tableName = $em->getConfiguration()->getQuoteStrategy()->getTableName(
             $metadata,
-            $this->em->getConnection()->getDatabasePlatform(),
+            $em->getConnection()->getDatabasePlatform(),
         );
 
         if ('' === $tableName) {
-            throw new RuntimeException('Table name cannot be empty.');
+            throw new \RuntimeException('Table name cannot be empty.');
         }
 
         return $tableName;

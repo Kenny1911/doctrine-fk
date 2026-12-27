@@ -11,6 +11,8 @@ use Doctrine\DBAL\Schema\Table;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\ORMSetup;
 use Doctrine\ORM\Tools\SchemaTool;
+use Doctrine\Persistence\AbstractManagerRegistry;
+use Doctrine\Persistence\ManagerRegistry;
 use Kenny1911\DoctrineFk\DoctrineFkSubscriber;
 use Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader;
 use Kenny1911\DoctrineFk\Tests\Fixture\Cache\ArrayCache;
@@ -91,12 +93,42 @@ final class DoctrineFkSubscriberTest
 
         $em = new EntityManager($connection, $config);
         $em->getEventManager()->addEventSubscriber(
-            new DoctrineFkSubscriber(new AttributeMetadataLoader($em)),
+            new DoctrineFkSubscriber(new AttributeMetadataLoader($this->createDoctrine($em))),
         );
 
         return (new SchemaTool($em))->getSchemaFromMetadata(
             $em->getMetadataFactory()->getAllMetadata(),
         );
+    }
+
+    private function createDoctrine(EntityManager $em): ManagerRegistry
+    {
+        return new class ($em) extends AbstractManagerRegistry {
+            public function __construct(
+                private readonly EntityManager $em,
+            ) {
+                parent::__construct(
+                    name: 'doctrine',
+                    connections: ['default' => 'default_connection'],
+                    managers: ['default' => 'default_manager'],
+                    defaultConnection: 'default',
+                    defaultManager: 'default',
+                );
+            }
+
+            #[\Override]
+            protected function getService(string $name): object
+            {
+                return match ($name) {
+                    'default_connection' => $this->em->getConnection(),
+                    'default_manager' => $this->em,
+                    default => throw new \RuntimeException("Service '{$name}' not exists."),
+                };
+            }
+
+            #[\Override]
+            protected function resetService(string $name): void {}
+        };
     }
 
     /**

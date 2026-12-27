@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace Kenny1911\DoctrineFk\Tests\MetadataLoader;
 
+use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
+use Doctrine\ORM\Configuration;
 use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\ORMSetup;
+use Doctrine\Persistence\AbstractManagerRegistry;
+use Doctrine\Persistence\ManagerRegistry;
 use Kenny1911\DoctrineFk\Mapping\CompositeTableForeignKey;
 use Kenny1911\DoctrineFk\Mapping\Deferrability;
 use Kenny1911\DoctrineFk\Mapping\MatchType;
@@ -28,8 +33,8 @@ final class AttributeMetadataLoaderTest
 {
     public function detectsEntitiesWithAttributes(): void
     {
-        $em = $this->createEntityManager();
-        $loader = new AttributeMetadataLoader($em);
+        $doctrine = $this->createDoctrine();
+        $loader = new AttributeMetadataLoader($doctrine);
 
         Assert::true($loader->has(SourceEntity::class));
         Assert::false($loader->has(TargetEntity::class));
@@ -95,27 +100,66 @@ final class AttributeMetadataLoaderTest
 
     public function loadsNothingForEntityWithoutAttributes(): void
     {
-        $em = $this->createEntityManager();
-        $loader = new AttributeMetadataLoader($em);
+        $doctrine = $this->createDoctrine();
+        $loader = new AttributeMetadataLoader($doctrine);
 
         Assert::same($loader->load(TargetEntity::class), []);
     }
 
-    private function createEntityManager(): EntityManager
+    private function createDoctrine(): ManagerRegistry
     {
-        $config = ORMSetup::createAttributeMetadataConfig(
-            [__DIR__ . '/../Fixture/Entity'],
-            true,
-            cache: new ArrayCache(),
-        );
-        $config->enableNativeLazyObjects(true);
+        return new class extends AbstractManagerRegistry {
+            private readonly Configuration $config;
+            private ?Connection $connection = null;
+            private ?EntityManagerInterface $em = null;
 
-        $connection = DriverManager::getConnection([
-            'driver' => 'pdo_sqlite',
-            'memory' => true,
-        ], $config);
+            public function __construct()
+            {
+                parent::__construct('doctrine', ['default' => 'default_connection'], ['default' => 'default_manager'], 'default', 'default');
+                $this->config = ORMSetup::createAttributeMetadataConfig(
+                    [__DIR__ . '/../Fixture/Entity'],
+                    true,
+                    cache: new ArrayCache(),
+                );
+                $this->config->enableNativeLazyObjects(PHP_VERSION_ID >= 80400);
+            }
 
-        return new EntityManager($connection, $config);
+            #[\Override]
+            protected function getService(string $name): object
+            {
+                if ('default_connection' === $name) {
+                    return $this->connection ??= $this->createConnection();
+                }
+
+                if ('default_manager' === $name) {
+                    return $this->em ??= $this->createEntityManager();
+                }
+
+                throw new \RuntimeException("Service '{$name}' not exists.");
+            }
+
+            protected function resetService(string $name): void
+            {
+                match ($name) {
+                    'default_connection' => $this->connection = null,
+                    'default_manager' => $this->em = null,
+                    default => null,
+                };
+            }
+
+            private function createConnection(): Connection
+            {
+                return DriverManager::getConnection([
+                    'driver' => 'pdo_sqlite',
+                    'memory' => true,
+                ], $this->config);
+            }
+
+            private function createEntityManager(): EntityManagerInterface
+            {
+                return new EntityManager($this->connection ??= $this->createConnection(), $this->config);
+            }
+        };
     }
 
     /**
@@ -124,7 +168,7 @@ final class AttributeMetadataLoaderTest
      */
     private function findByLocalColumns(string $entityClass, array $localColumns): CompositeTableForeignKey
     {
-        $loader = new AttributeMetadataLoader($this->createEntityManager());
+        $loader = new AttributeMetadataLoader($this->createDoctrine());
 
         foreach ($loader->load($entityClass) as $foreignKey) {
             if (array_keys($foreignKey->columns) === $localColumns) {
