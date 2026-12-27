@@ -54,7 +54,8 @@ final readonly class AttributeMetadataLoader implements MetadataLoader
         $metadata = $em->getClassMetadata($entityClass);
         $result = [];
 
-        foreach ($reflectionClass->getProperties() as $property) {
+        foreach ($metadata->getFieldNames() as $fieldName) {
+            $property = $reflectionClass->getProperty($fieldName);
             $localColumn = $this->getColumnName($em, $property->getName(), $metadata);
 
             foreach ($property->getAttributes(EntityForeignKey::class) as $attribute) {

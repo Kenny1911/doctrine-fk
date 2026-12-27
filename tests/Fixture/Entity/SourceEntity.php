@@ -65,4 +65,6 @@ final class SourceEntity
 
     #[ORM\Column(name: 'composite_table_code', type: 'string', nullable: true)]
     public ?string $compositeTableCode = null;
+
+    public ?string $notMappedField = null;
 }
