@@ -5,14 +5,12 @@ declare(strict_types=1);
 namespace Kenny1911\DoctrineFk;
 
 use BackedEnum;
-use Doctrine\Common\EventSubscriber;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Schema\Table;
 use Doctrine\ORM\Mapping\ClassMetadata;
 use Doctrine\ORM\Mapping\QuoteStrategy;
 use Doctrine\ORM\Tools\Event\GenerateSchemaEventArgs;
-use Doctrine\ORM\Tools\ToolEvents;
 use Kenny1911\DoctrineFk\Mapping\CompositeTableForeignKey;
 use Kenny1911\DoctrineFk\Mapping\Deferrability;
 use Kenny1911\DoctrineFk\Mapping\MatchType;
@@ -20,17 +18,11 @@ use Kenny1911\DoctrineFk\Mapping\ReferentialAction;
 
 use function is_string;
 
-final readonly class DoctrineFkSubscriber implements EventSubscriber
+final readonly class DoctrineFkListener
 {
     public function __construct(
         private MetadataLoader $metadataLoader,
     ) {}
-
-    #[\Override]
-    public function getSubscribedEvents(): array
-    {
-        return [ToolEvents::postGenerateSchema];
-    }
 
     public function postGenerateSchema(GenerateSchemaEventArgs $args): void
     {
@@ -66,9 +58,6 @@ final readonly class DoctrineFkSubscriber implements EventSubscriber
         return $schema->getTable($quoteStrategy->getTableName($metadata, $platform));
     }
 
-    /**
-     * @psalm-suppress DeprecatedMethod
-     */
     private function addForeignKey(Table $table, CompositeTableForeignKey $foreignKey): void
     {
         $localColumns = [];
@@ -79,6 +68,7 @@ final readonly class DoctrineFkSubscriber implements EventSubscriber
             $foreignColumns[] = $foreignColumn;
         }
 
+        /** @psalm-suppress DeprecatedMethod For backward compatibility with DBAL 3 */
         $table->addForeignKeyConstraint(
             $this->resolveTableName($foreignKey->table),
             $localColumns,

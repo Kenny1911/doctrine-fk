@@ -8,7 +8,7 @@ keeping database integrity enforced by real FK constraints.
 
 Main components:
 
-- `src/DoctrineFkSubscriber.php` — listens to Doctrine ORM `postGenerateSchema` and adds FK
+- `src/DoctrineFkListener.php` — listens to Doctrine ORM `postGenerateSchema` and adds FK
   constraints to the generated schema.
 - `src/MetadataLoader.php` — `MetadataLoader` interface returning
   `list<CompositeTableForeignKey>`.

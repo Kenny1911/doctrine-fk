@@ -11,7 +11,8 @@ use Doctrine\DBAL\Schema\Table;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\ORMSetup;
 use Doctrine\ORM\Tools\SchemaTool;
-use Kenny1911\DoctrineFk\DoctrineFkSubscriber;
+use Doctrine\ORM\Tools\ToolEvents;
+use Kenny1911\DoctrineFk\DoctrineFkListener;
 use Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader;
 use Kenny1911\DoctrineFk\Tests\Fixture\Cache\ArrayCache;
 use Kenny1911\DoctrineFk\Tests\Fixture\Registry\TestManagerRegistry;
@@ -25,8 +26,8 @@ use Testo\Test;
  * @psalm-suppress InternalMethod
  */
 #[Test]
-#[Covers(DoctrineFkSubscriber::class)]
-final class DoctrineFkSubscriberTest
+#[Covers(DoctrineFkListener::class)]
+final class DoctrineFkListenerTest
 {
     public function addsEntityForeignKey(): void
     {
@@ -104,8 +105,9 @@ final class DoctrineFkSubscriberTest
         ], $config);
 
         $em = new EntityManager($connection, $config);
-        $em->getEventManager()->addEventSubscriber(
-            new DoctrineFkSubscriber(new AttributeMetadataLoader(new TestManagerRegistry($em))),
+        $em->getEventManager()->addEventListener(
+            ToolEvents::postGenerateSchema,
+            new DoctrineFkListener(new AttributeMetadataLoader(new TestManagerRegistry($em))),
         );
 
         return (new SchemaTool($em))->getSchemaFromMetadata(

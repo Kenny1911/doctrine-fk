@@ -118,11 +118,11 @@ Target tables, columns, and entities must exist in the generated schema. Validat
 
 ## Registration
 
-The subscriber listens to the `postGenerateSchema` Doctrine ORM event and adds foreign keys to the generated schema.
+The listener reacts to the Doctrine ORM `postGenerateSchema` event and adds foreign keys to the generated schema.
 
 ### Symfony
 
-Register the subscriber as a Doctrine event subscriber service.
+Register the listener as a Doctrine event listener service.
 
 PHP:
 
@@ -133,7 +133,8 @@ PHP:
 
 declare(strict_types=1);
 
-use Kenny1911\DoctrineFk\DoctrineFkSubscriber;
+use Doctrine\ORM\Tools\ToolEvents;
+use Kenny1911\DoctrineFk\DoctrineFkListener;
 use Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
@@ -143,12 +144,12 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 return static function (ContainerConfigurator $container): void {
     $services = $container->services();
 
-    $services->set(DoctrineFkSubscriber::class)
+    $services->set(DoctrineFkListener::class)
         ->args([
             inline_service(AttributeMetadataLoader::class)
                 ->args([service('doctrine')]),
         ])
-        ->tag('doctrine.event_subscriber');
+        ->tag('doctrine.event_listener', ['event' => ToolEvents::postGenerateSchema]);
 };
 ```
 
@@ -157,29 +158,33 @@ YAML:
 ```yaml
 # config/services.yaml
 services:
-    Kenny1911\DoctrineFk\DoctrineFkSubscriber:
+    Kenny1911\DoctrineFk\DoctrineFkListener:
         arguments:
             $metadataLoader: !service
                 class: Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader
                 arguments:
                     $doctrine: '@doctrine'
         tags:
-            - doctrine.event_subscriber
+            - name: doctrine.event_listener
+              event: postGenerateSchema
 ```
 
 ### Manual
 
 ```php
-use Kenny1911\DoctrineFk\DoctrineFkSubscriber;
+use Doctrine\ORM\Tools\ToolEvents;
+use Doctrine\Persistence\ManagerRegistry;
+use Kenny1911\DoctrineFk\DoctrineFkListener;
 use Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader;
 
-// $doctrine is an instance of Doctrine\Persistence\ManagerRegistry.
-$em->getEventManager()->addEventSubscriber(
-    new DoctrineFkSubscriber(new AttributeMetadataLoader($doctrine)),
+/** @var ManagerRegistry $doctrine An instance of Doctrine\Persistence\ManagerRegistry. */
+$em->getEventManager()->addEventListener(
+    ToolEvents::postGenerateSchema,
+    new DoctrineFkListener(new AttributeMetadataLoader($doctrine)),
 );
 ```
 
-The subscriber is used automatically whenever Doctrine generates a schema, including schema tool commands and migration diffs.
+The listener is used automatically whenever Doctrine generates a schema, including schema tool commands and migration diffs.
 
 ## AI Skills
 

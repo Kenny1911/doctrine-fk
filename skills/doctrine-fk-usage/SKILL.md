@@ -19,7 +19,7 @@ Use it when:
 Do not use this package to model ORM associations or to query related entities. It only adds
 foreign key constraints when Doctrine generates the database schema (SchemaTool, migrations).
 
-Assumes `DoctrineFkSubscriber` is already registered in the application; see the package
+Assumes `DoctrineFkListener` is already registered in the application; see the package
 README for setup.
 
 ## Choosing an attribute
