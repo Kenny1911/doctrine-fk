@@ -1,0 +1,139 @@
+# Doctrine FK
+
+Doctrine ORM extension for defining foreign key constraints in the database schema without entity associations.
+
+## Installation
+
+```bash
+composer require kenny1911/doctrine-fk
+```
+
+## Registration
+
+The subscriber listens to the `postGenerateSchema` Doctrine ORM event and adds foreign keys to the generated schema.
+
+### Symfony
+
+Register the subscriber as a Doctrine event subscriber service:
+
+```yaml
+# config/services.yaml
+services:
+    Kenny1911\DoctrineFk\EventListener\PostGenerateSchemaSubscriber:
+        tags:
+            - doctrine.event_subscriber
+```
+
+### Manual
+
+```php
+use Kenny1911\DoctrineFk\EventListener\PostGenerateSchemaSubscriber;
+
+$em->getEventManager()->addEventSubscriber(new PostGenerateSchemaSubscriber());
+```
+
+The subscriber is used automatically whenever Doctrine generates a schema, including schema tool commands and migration diffs.
+
+## Usage
+
+Add the attributes to entity classes and properties. Local entity fields and columns are resolved through Doctrine ORM metadata, including field-to-column mappings and table names.
+
+### `EntityForeignKey`
+
+Adds a foreign key from a property of the entity to a field of another entity.
+
+```php
+use Doctrine\ORM\Mapping as ORM;
+use Kenny1911\DoctrineFk\Mapping\EntityForeignKey;
+use Kenny1911\DoctrineFk\Mapping\ReferentialAction;
+
+#[ORM\Entity]
+final class Article
+{
+    #[ORM\Id]
+    #[ORM\Column(type: 'integer')]
+    public int $id;
+
+    #[ORM\Column(name: 'author_id', type: 'integer')]
+    #[EntityForeignKey(
+        entity: Author::class,
+        field: 'id',
+        onDelete: ReferentialAction::Cascade,
+    )]
+    public int $authorId;
+}
+```
+
+### `CompositeEntityForeignKey`
+
+Adds a composite foreign key between the entity and another entity. The attribute is repeatable and targets the entity class.
+
+```php
+use Doctrine\ORM\Mapping as ORM;
+use Kenny1911\DoctrineFk\Mapping\CompositeEntityForeignKey;
+
+#[ORM\Entity]
+#[CompositeEntityForeignKey(
+    entity: Author::class,
+    fields: ['authorId' => 'id', 'authorCode' => 'code'],
+)]
+final class Article
+{
+    // ...
+}
+```
+
+The `fields` array maps local entity field names to referenced entity field names.
+
+### `TableForeignKey`
+
+Adds a foreign key from a property of the entity to a table column that does not have to be mapped to an entity.
+
+```php
+use Doctrine\ORM\Mapping as ORM;
+use Kenny1911\DoctrineFk\Mapping\TableForeignKey;
+
+#[ORM\Entity]
+final class Article
+{
+    // ...
+
+    #[ORM\Column(name: 'category_id', type: 'integer')]
+    #[TableForeignKey(table: 'external_category', column: 'id')]
+    public int $categoryId;
+}
+```
+
+`table` accepts a string or a `BackedEnum` whose value is the table name.
+
+### `CompositeTableForeignKey`
+
+Adds a composite foreign key from local columns to columns of another table. The attribute is repeatable and targets the entity class.
+
+```php
+use Doctrine\ORM\Mapping as ORM;
+use Kenny1911\DoctrineFk\Mapping\CompositeTableForeignKey;
+
+#[ORM\Entity]
+#[CompositeTableForeignKey(
+    table: 'external_category',
+    columns: ['category_id' => 'id', 'category_code' => 'code'],
+)]
+final class Article
+{
+    // ...
+}
+```
+
+The `columns` array maps local column names to referenced table column names.
+
+## Options
+
+All attributes support the same foreign key options:
+
+- `onDelete` and `onUpdate` — `ReferentialAction` enum: `Cascade`, `NoAction`, `SetDefault`, `SetNull`, `Restrict`.
+- `name` — constraint name. When omitted, Doctrine DBAL generates it.
+- `deferrability` — `Deferrability` enum: `NotDeferrable`, `Deferrable`, `InitiallyDeferred`.
+- `matchType` — `MatchType` enum: `Full`, `Partial`, `Simple`.
+
+Target tables, columns, and entities must exist in the generated schema. Validation and foreign key name generation are delegated to Doctrine DBAL.
