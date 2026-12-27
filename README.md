@@ -27,9 +27,9 @@ services:
 ### Manual
 
 ```php
-use Kenny1911\DoctrineFk\EventListener\PostGenerateSchemaSubscriber;
+use Kenny1911\DoctrineFk\DoctrineFkSubscriber;
 
-$em->getEventManager()->addEventSubscriber(new PostGenerateSchemaSubscriber());
+$em->getEventManager()->addEventSubscriber(new DoctrineFkSubscriber());
 ```
 
 The subscriber is used automatically whenever Doctrine generates a schema, including schema tool commands and migration diffs.

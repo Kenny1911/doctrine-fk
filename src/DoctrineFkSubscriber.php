@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Kenny1911\DoctrineFk\EventListener;
+namespace Kenny1911\DoctrineFk;
 
 use BackedEnum;
 use Doctrine\Common\EventSubscriber;
@@ -25,9 +25,9 @@ use ReflectionClass;
 
 use function is_string;
 
-final class PostGenerateSchemaSubscriber implements EventSubscriber
+final class DoctrineFkSubscriber implements EventSubscriber
 {
-    /** @psalm-suppress MissingOverrideAttribute */
+    #[\Override]
     public function getSubscribedEvents(): array
     {
         return [ToolEvents::postGenerateSchema];

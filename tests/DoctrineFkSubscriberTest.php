@@ -11,7 +11,7 @@ use Doctrine\DBAL\Schema\Table;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\ORMSetup;
 use Doctrine\ORM\Tools\SchemaTool;
-use Kenny1911\DoctrineFk\EventListener\PostGenerateSchemaSubscriber;
+use Kenny1911\DoctrineFk\DoctrineFkSubscriber;
 use Kenny1911\DoctrineFk\Tests\Fixture\Cache\ArrayCache;
 use Testo\Assert;
 use Testo\Codecov\Covers;
@@ -22,8 +22,8 @@ use Testo\Test;
  * @psalm-suppress InternalMethod
  */
 #[Test]
-#[Covers(PostGenerateSchemaSubscriber::class)]
-final class PostGenerateSchemaSubscriberTest
+#[Covers(DoctrineFkSubscriber::class)]
+final class DoctrineFkSubscriberTest
 {
     public function addsEntityForeignKey(): void
     {
@@ -89,9 +89,9 @@ final class PostGenerateSchemaSubscriberTest
         ], $config);
 
         $em = new EntityManager($connection, $config);
-        $em->getEventManager()->addEventSubscriber(new PostGenerateSchemaSubscriber());
+        $em->getEventManager()->addEventSubscriber(new DoctrineFkSubscriber());
 
-        return new SchemaTool($em)->getSchemaFromMetadata(
+        return (new SchemaTool($em))->getSchemaFromMetadata(
             $em->getMetadataFactory()->getAllMetadata(),
         );
     }
