@@ -44,14 +44,12 @@ final readonly class AttributeMetadataLoader implements MetadataLoader
         return false;
     }
 
-    /**
-     * @return iterable<CompositeTableForeignKey>
-     */
     #[\Override]
-    public function load(string $entityClass): iterable
+    public function load(string $entityClass): array
     {
         $reflectionClass = new ReflectionClass($entityClass);
         $metadata = $this->em->getClassMetadata($entityClass);
+        $result = [];
 
         foreach ($reflectionClass->getProperties() as $property) {
             $localColumn = $this->getColumnName($property->getName(), $metadata);
@@ -60,7 +58,7 @@ final readonly class AttributeMetadataLoader implements MetadataLoader
                 $foreignKey = $attribute->newInstance();
                 $foreignMetadata = $this->em->getClassMetadata($foreignKey->entity);
 
-                yield new CompositeTableForeignKey(
+                $result[] = new CompositeTableForeignKey(
                     table: $this->getTableName($foreignMetadata),
                     columns: [
                         $localColumn => $this->getColumnName($foreignKey->field, $foreignMetadata),
@@ -76,7 +74,7 @@ final readonly class AttributeMetadataLoader implements MetadataLoader
             foreach ($property->getAttributes(TableForeignKey::class) as $attribute) {
                 $foreignKey = $attribute->newInstance();
 
-                yield new CompositeTableForeignKey(
+                $result[] = new CompositeTableForeignKey(
                     table: $foreignKey->table,
                     columns: [$localColumn => $foreignKey->column],
                     onDelete: $foreignKey->onDelete,
@@ -100,7 +98,7 @@ final readonly class AttributeMetadataLoader implements MetadataLoader
                 );
             }
 
-            yield new CompositeTableForeignKey(
+            $result[] = new CompositeTableForeignKey(
                 table: $this->getTableName($foreignMetadata),
                 columns: $columns,
                 onDelete: $foreignKey->onDelete,
@@ -112,8 +110,10 @@ final readonly class AttributeMetadataLoader implements MetadataLoader
         }
 
         foreach ($reflectionClass->getAttributes(CompositeTableForeignKey::class) as $attribute) {
-            yield $attribute->newInstance();
+            $result[] = $attribute->newInstance();
         }
+
+        return $result;
     }
 
     /**

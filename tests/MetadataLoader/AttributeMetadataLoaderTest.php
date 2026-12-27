@@ -21,7 +21,6 @@ use Testo\Codecov\Covers;
 use Testo\Test;
 
 use function array_keys;
-use function iterator_to_array;
 
 #[Test]
 #[Covers(AttributeMetadataLoader::class)]
@@ -99,7 +98,7 @@ final class AttributeMetadataLoaderTest
         $em = $this->createEntityManager();
         $loader = new AttributeMetadataLoader($em);
 
-        Assert::same(iterator_to_array($loader->load(TargetEntity::class), false), []);
+        Assert::same($loader->load(TargetEntity::class), []);
     }
 
     private function createEntityManager(): EntityManager

@@ -16,7 +16,7 @@ interface MetadataLoader
     /**
      * @param class-string $entityClass
      *
-     * @return iterable<CompositeTableForeignKey>
+     * @return list<CompositeTableForeignKey>
      */
-    public function load(string $entityClass): iterable;
+    public function load(string $entityClass): array;
 }
