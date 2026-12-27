@@ -9,24 +9,23 @@ use Doctrine\Common\EventSubscriber;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Schema\Table;
-use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Mapping\ClassMetadata;
 use Doctrine\ORM\Mapping\QuoteStrategy;
 use Doctrine\ORM\Tools\Event\GenerateSchemaEventArgs;
 use Doctrine\ORM\Tools\ToolEvents;
-use Kenny1911\DoctrineFk\Mapping\CompositeEntityForeignKey;
 use Kenny1911\DoctrineFk\Mapping\CompositeTableForeignKey;
 use Kenny1911\DoctrineFk\Mapping\Deferrability;
-use Kenny1911\DoctrineFk\Mapping\EntityForeignKey;
 use Kenny1911\DoctrineFk\Mapping\MatchType;
 use Kenny1911\DoctrineFk\Mapping\ReferentialAction;
-use Kenny1911\DoctrineFk\Mapping\TableForeignKey;
-use ReflectionClass;
 
 use function is_string;
 
-final class DoctrineFkSubscriber implements EventSubscriber
+final readonly class DoctrineFkSubscriber implements EventSubscriber
 {
+    public function __construct(
+        private MetadataLoader $metadataLoader,
+    ) {}
+
     #[\Override]
     public function getSubscribedEvents(): array
     {
@@ -41,138 +40,17 @@ final class DoctrineFkSubscriber implements EventSubscriber
         $quoteStrategy = $em->getConfiguration()->getQuoteStrategy();
 
         foreach ($em->getMetadataFactory()->getAllMetadata() as $metadata) {
-            $reflectionClass = $metadata->reflClass;
+            $entityClass = $metadata->getName();
 
-            if (null === $reflectionClass) {
+            if (!$this->metadataLoader->has($entityClass)) {
                 continue;
             }
 
-            $this->processProperties($em, $schema, $platform, $quoteStrategy, $metadata, $reflectionClass);
-            $this->processClass($em, $schema, $platform, $quoteStrategy, $metadata, $reflectionClass);
-        }
-    }
+            $localTable = $this->getTable($schema, $metadata, $platform, $quoteStrategy);
 
-    /**
-     * @param ReflectionClass<covariant object> $reflectionClass
-     * @param ClassMetadata<object> $metadata
-     */
-    private function processProperties(
-        EntityManagerInterface $em,
-        Schema $schema,
-        AbstractPlatform $platform,
-        QuoteStrategy $quoteStrategy,
-        ClassMetadata $metadata,
-        ReflectionClass $reflectionClass,
-    ): void {
-        $localTable = $this->getTable($schema, $metadata, $platform, $quoteStrategy);
-
-        foreach ($reflectionClass->getProperties() as $property) {
-            $localColumn = $quoteStrategy->getColumnName($property->getName(), $metadata, $platform);
-
-            foreach ($property->getAttributes(EntityForeignKey::class) as $attribute) {
-                $foreignKey = $attribute->newInstance();
-                $foreignMetadata = $em->getClassMetadata($foreignKey->entity);
-
-                $this->addForeignKey(
-                    $localTable,
-                    $quoteStrategy->getTableName($foreignMetadata, $platform),
-                    [$localColumn],
-                    [$quoteStrategy->getColumnName($foreignKey->field, $foreignMetadata, $platform)],
-                    $this->getOptions(
-                        $foreignKey->onDelete,
-                        $foreignKey->onUpdate,
-                        $foreignKey->deferrability,
-                        $foreignKey->matchType,
-                    ),
-                    $foreignKey->name,
-                );
+            foreach ($this->metadataLoader->load($entityClass) as $foreignKey) {
+                $this->addForeignKey($localTable, $foreignKey);
             }
-
-            foreach ($property->getAttributes(TableForeignKey::class) as $attribute) {
-                $foreignKey = $attribute->newInstance();
-
-                $this->addForeignKey(
-                    $localTable,
-                    $this->resolveTableName($foreignKey->table),
-                    [$localColumn],
-                    [$foreignKey->column],
-                    $this->getOptions(
-                        $foreignKey->onDelete,
-                        $foreignKey->onUpdate,
-                        $foreignKey->deferrability,
-                        $foreignKey->matchType,
-                    ),
-                    $foreignKey->name,
-                );
-            }
-        }
-    }
-
-    /**
-     * @param ReflectionClass<covariant object> $reflectionClass
-     * @param ClassMetadata<object> $metadata
-     */
-    private function processClass(
-        EntityManagerInterface $em,
-        Schema $schema,
-        AbstractPlatform $platform,
-        QuoteStrategy $quoteStrategy,
-        ClassMetadata $metadata,
-        ReflectionClass $reflectionClass,
-    ): void {
-        $localTable = $this->getTable($schema, $metadata, $platform, $quoteStrategy);
-
-        foreach ($reflectionClass->getAttributes(CompositeEntityForeignKey::class) as $attribute) {
-            $foreignKey = $attribute->newInstance();
-            $foreignMetadata = $em->getClassMetadata($foreignKey->entity);
-
-            $localColumns = [];
-            $foreignColumns = [];
-
-            foreach ($foreignKey->fields as $localField => $foreignField) {
-                $localColumns[] = $quoteStrategy->getColumnName($localField, $metadata, $platform);
-                $foreignColumns[] = $quoteStrategy->getColumnName($foreignField, $foreignMetadata, $platform);
-            }
-
-            $this->addForeignKey(
-                $localTable,
-                $quoteStrategy->getTableName($foreignMetadata, $platform),
-                $localColumns,
-                $foreignColumns,
-                $this->getOptions(
-                    $foreignKey->onDelete,
-                    $foreignKey->onUpdate,
-                    $foreignKey->deferrability,
-                    $foreignKey->matchType,
-                ),
-                $foreignKey->name,
-            );
-        }
-
-        foreach ($reflectionClass->getAttributes(CompositeTableForeignKey::class) as $attribute) {
-            $foreignKey = $attribute->newInstance();
-
-            $localColumns = [];
-            $foreignColumns = [];
-
-            foreach ($foreignKey->columns as $localColumn => $foreignColumn) {
-                $localColumns[] = $localColumn;
-                $foreignColumns[] = $foreignColumn;
-            }
-
-            $this->addForeignKey(
-                $localTable,
-                $this->resolveTableName($foreignKey->table),
-                $localColumns,
-                $foreignColumns,
-                $this->getOptions(
-                    $foreignKey->onDelete,
-                    $foreignKey->onUpdate,
-                    $foreignKey->deferrability,
-                    $foreignKey->matchType,
-                ),
-                $foreignKey->name,
-            );
         }
     }
 
@@ -189,26 +67,29 @@ final class DoctrineFkSubscriber implements EventSubscriber
     }
 
     /**
-     * @param non-empty-list<string> $localColumns
-     * @param non-empty-list<string> $foreignColumns
-     * @param array<string, mixed> $options
-     *
      * @psalm-suppress DeprecatedMethod
      */
-    private function addForeignKey(
-        Table $table,
-        string $foreignTableName,
-        array $localColumns,
-        array $foreignColumns,
-        array $options,
-        ?string $name,
-    ): void {
+    private function addForeignKey(Table $table, CompositeTableForeignKey $foreignKey): void
+    {
+        $localColumns = [];
+        $foreignColumns = [];
+
+        foreach ($foreignKey->columns as $localColumn => $foreignColumn) {
+            $localColumns[] = $localColumn;
+            $foreignColumns[] = $foreignColumn;
+        }
+
         $table->addForeignKeyConstraint(
-            $foreignTableName,
+            $this->resolveTableName($foreignKey->table),
             $localColumns,
             $foreignColumns,
-            $options,
-            $name,
+            $this->getOptions(
+                $foreignKey->onDelete,
+                $foreignKey->onUpdate,
+                $foreignKey->deferrability,
+                $foreignKey->matchType,
+            ),
+            $foreignKey->name,
         );
     }
 

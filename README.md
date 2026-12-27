@@ -19,7 +19,16 @@ Register the subscriber as a Doctrine event subscriber service:
 ```yaml
 # config/services.yaml
 services:
-    Kenny1911\DoctrineFk\EventListener\PostGenerateSchemaSubscriber:
+    Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader:
+        arguments:
+            $em: '@doctrine.orm.entity_manager'
+
+    Kenny1911\DoctrineFk\MetadataLoader:
+        alias: Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader
+
+    Kenny1911\DoctrineFk\DoctrineFkSubscriber:
+        arguments:
+            $metadataLoader: '@Kenny1911\DoctrineFk\MetadataLoader'
         tags:
             - doctrine.event_subscriber
 ```
@@ -28,8 +37,11 @@ services:
 
 ```php
 use Kenny1911\DoctrineFk\DoctrineFkSubscriber;
+use Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader;
 
-$em->getEventManager()->addEventSubscriber(new DoctrineFkSubscriber());
+$em->getEventManager()->addEventSubscriber(
+    new DoctrineFkSubscriber(new AttributeMetadataLoader($em)),
+);
 ```
 
 The subscriber is used automatically whenever Doctrine generates a schema, including schema tool commands and migration diffs.

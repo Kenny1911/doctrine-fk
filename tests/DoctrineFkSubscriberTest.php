@@ -12,6 +12,7 @@ use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\ORMSetup;
 use Doctrine\ORM\Tools\SchemaTool;
 use Kenny1911\DoctrineFk\DoctrineFkSubscriber;
+use Kenny1911\DoctrineFk\MetadataLoader\AttributeMetadataLoader;
 use Kenny1911\DoctrineFk\Tests\Fixture\Cache\ArrayCache;
 use Testo\Assert;
 use Testo\Codecov\Covers;
@@ -89,7 +90,9 @@ final class DoctrineFkSubscriberTest
         ], $config);
 
         $em = new EntityManager($connection, $config);
-        $em->getEventManager()->addEventSubscriber(new DoctrineFkSubscriber());
+        $em->getEventManager()->addEventSubscriber(
+            new DoctrineFkSubscriber(new AttributeMetadataLoader($em)),
+        );
 
         return (new SchemaTool($em))->getSchemaFromMetadata(
             $em->getMetadataFactory()->getAllMetadata(),
