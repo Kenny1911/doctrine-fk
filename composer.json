@@ -46,7 +46,8 @@
         "php": "8.2.* || 8.3.* || 8.4.* || 8.5.* || 8.6.*",
         "doctrine/dbal": "^3.6 || ^4.0",
         "doctrine/event-manager": "^1.2 || ^2",
-        "doctrine/orm": "^2.15 || ^3.0"
+        "doctrine/orm": "^2.15 || ^3.0",
+        "doctrine/persistence": "^3.1|^4.0"
     },
     "require-dev": {
         "testo/testo": "^0.10.63"
